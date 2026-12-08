@@ -112,7 +112,18 @@ header.top .logo img{height:30px;width:auto}
 .tgl{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--soft);transition:.3s}
 .tgl svg{width:18px;height:18px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tgl .sun-i{display:none}:root[data-theme="light"] .tgl .sun-i{display:block}:root[data-theme="light"] .tgl .moon-i{display:none}
-.dots{position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:40;display:none;flex-direction:column;gap:12px}
+.dots{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:40;display:none;flex-direction:column;align-items:flex-end;gap:12px;padding:16px 5px 16px 24px}
+.toc{position:absolute;right:100%;top:50%;transform:translate(10px,-50%) scale(.98);transform-origin:right center;width:248px;max-height:calc(100vh - 40px);overflow:auto;scrollbar-width:none;padding:14px 8px 14px 14px;border-radius:22px;border:1px solid var(--line);background:var(--navbg);-webkit-backdrop-filter:blur(22px) saturate(1.4);backdrop-filter:blur(22px) saturate(1.4);box-shadow:0 18px 50px -12px rgba(0,0,0,.45);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s,transform .22s,visibility 0s .22s}
+.toc::-webkit-scrollbar{display:none}
+.dots:hover .toc,.dots:has(:focus-visible) .toc{opacity:1;visibility:visible;pointer-events:auto;transform:translate(0,-50%);transition:opacity .22s,transform .22s,visibility 0s}
+.toc h4{margin:14px 0 4px 22px;font:700 10.5px var(--disp);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.toc h4:first-child{margin-top:0}
+.toc button{position:relative;display:block;width:100%;text-align:left;padding:7px 10px 7px 22px;border-radius:10px;font:500 13.5px/1.3 var(--disp);color:var(--ink2);transition:background .2s,color .2s}
+.toc button::before{content:"";position:absolute;left:2px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;border:1.5px solid var(--dim);transition:.25s}
+.toc button:hover,.toc button:focus-visible{background:var(--soft);color:var(--ink)}
+.toc button:hover::before{border-color:var(--acc)}
+.toc button.on{color:var(--ink);font-weight:700}
+.toc button.on::before{background:var(--acc);border-color:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 25%,transparent)}
 .dots a{width:9px;height:9px;border-radius:50%;background:var(--soft2);transition:.3s;position:relative}
 .dots a.on{background:var(--acc);transform:scale(1.5)}
 @media(min-width:760px){.dots{display:flex}}
@@ -467,11 +478,6 @@ footer p+p{margin-top:10px}
     <h1 class="reveal" style="--d:.08s">Protect <em class="grad">what matters</em> most.</h1>
     <p class="lead reveal" style="--d:.16s">If life threw a curveball tomorrow, would your family and your mortgage be safe? A quick, jargon-free guide to the cover that’s out there.</p>
     <div class="cta-row reveal" style="--d:.22s"><a class="pill" style="padding:15px 26px;font-size:15px" href="#life">Explore cover</a><a class="btn2" href="#talk">Talk to us</a></div>
-    <div class="hero-stats reveal" style="--d:.3s">
-      <div><b class="grad"><span data-count="3">0</span></b><span>types of protection</span></div>
-      <div><b class="grad"><span data-count="7">0</span></b><span>ways to tailor it</span></div>
-      <div><b class="grad"><span data-count="98" data-suffix="%">0</span></b><span>of claims paid<sup class="sr"><a href="#src5">i</a></sup></span></div>
-    </div>
     <div class="scroll reveal" style="--d:.36s"><b></b> Scroll to explore</div>
   </div>
 </section>
@@ -853,6 +859,122 @@ function onScroll(){
   });
 }
 addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+/* ----- slower page-to-page scrolling: wheel (gentle = one page, big fast spin = several) + left/right arrow keys ----- */
+(function(){
+  const DUR=2200;   // ms: travel time for one page (raise for slower)
+  const EXTRA=450;  // ms added per extra page on a multi-page jump
+  const GAP=250;    // ms of wheel silence that ends a gesture (free-spin wheels keep sending events)
+  const BIG=2500;    // total wheel movement in one gesture before it goes past one page (a normal notch is ~100)
+  const STEP=1200;   // each additional STEP of movement adds one more page
+  const mq=matchMedia('(min-width:900px) and (min-height:720px)');
+  const root=document.documentElement;
+  let busy=false, locked=false, lastWheel=0, animId=0, g=null;
+  const easeIO=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+  const easeOut=t=>1-Math.pow(1-t,3);
+  const stops=()=>[...document.querySelectorAll('main .hero, main .pg, main .cta, main .src, footer')].map(el=>Math.round(el.getBoundingClientRect().top+scrollY));
+  const curIdx=tops=>{let i=0;for(let n=0;n<tops.length;n++)if(tops[n]<=scrollY+4)i=n;return i};
+  function tryUnlock(){
+    if(busy)return;
+    if(performance.now()-lastWheel>GAP){locked=false;g=null}else setTimeout(tryUnlock,GAP);
+  }
+  function go(to,dur,retarget){
+    const max=root.scrollHeight-innerHeight; to=Math.max(0,Math.min(max,to));
+    const from=scrollY; if(Math.abs(to-from)<2)return;
+    if(reduce){scrollTo(0,to);return}
+    const id=++animId, ease=retarget?easeOut:easeIO;
+    busy=true; root.style.scrollSnapType='none'; root.style.scrollBehavior='auto';
+    const t0=performance.now();
+    (function step(now){
+      if(id!==animId)return;
+      const k=Math.min(1,(now-t0)/dur);
+      scrollTo(0,from+(to-from)*ease(k));
+      if(k<1)requestAnimationFrame(step);
+      else{root.style.scrollSnapType='';root.style.scrollBehavior='';busy=false;tryUnlock()}
+    })(t0);
+  }
+  addEventListener('wheel',e=>{
+    if(reduce||!mq.matches||e.ctrlKey||Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+    if(e.target.closest&&e.target.closest('.tabs'))return;
+    lastWheel=performance.now();
+    const dir=e.deltaY>0?1:-1, mag=Math.abs(e.deltaY)*(e.deltaMode===1?40:1);
+    if(locked){
+      e.preventDefault();
+      if(g&&dir===g.dir){
+        g.accum+=mag;
+        const n=1+Math.floor(Math.max(0,g.accum-BIG)/STEP+(g.accum>BIG?1:0));
+        if(n>g.n){
+          g.n=n;
+          const idx=Math.max(0,Math.min(g.tops.length-1,g.i+dir*n));
+          go(g.tops[idx],900+EXTRA*Math.abs(idx-curIdx(g.tops)),true);
+        }
+      }
+      return;
+    }
+    const tops=stops(), i=curIdx(tops), y=scrollY, H=innerHeight;
+    const bottom=(tops[i+1]!==undefined?tops[i+1]:root.scrollHeight);
+    // page taller than the screen and not at its edge yet: let the browser scroll normally
+    if(dir>0&&bottom>y+H+4)return;
+    if(dir<0&&tops[i]<y-4)return;
+    const t=dir>0?tops[i+1]:tops[i-1];
+    if(t===undefined)return;
+    e.preventDefault();locked=true;
+    g={dir,i,tops,accum:mag,n:1};
+    go(t,DUR);
+  },{passive:false});
+  addEventListener('keydown',e=>{
+    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+    if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.defaultPrevented)return;
+    const el=e.target;
+    if(el&&el.closest&&el.closest('input,textarea,select,[contenteditable="true"]'))return;
+    e.preventDefault();
+    if(busy)return;
+    const dir=e.key==='ArrowRight'?1:-1, tops=stops(), i=curIdx(tops);
+    const t=(dir<0&&tops[i]<scrollY-4)?tops[i]:tops[i+dir];
+    if(t!==undefined)go(t,DUR);
+  });
+  /* ----- hover contents on the right-hand dots: click a page to glide straight to it ----- */
+  const nav=document.getElementById('dots');
+  const PAGES=[
+    ['Start','Intro'],
+    ['Why it matters','It’s more likely than you think'],
+    ['','When life changes, the bills don’t stop'],
+    ['','Three types of cover'],
+    ['Life insurance','Life insurance'],
+    ['','Compare the types'],
+    ['Critical illness','Critical illness cover'],
+    ['','Basic vs upgraded cover'],
+    ['Income protection','Income protection'],
+    ['','Payment periods'],
+    ['Next steps','Common myths'],
+    ['','Let’s protect your plans']
+  ];
+  const first=stops();
+  if(nav&&first.length-1===PAGES.length){ // last stop is the footer
+    const toc=document.createElement('div');toc.className='toc';toc.setAttribute('aria-label','Contents');
+    const btns=PAGES.map((pg,idx)=>{
+      if(pg[0]){const h=document.createElement('h4');h.textContent=pg[0];toc.appendChild(h)}
+      const b=document.createElement('button');b.type='button';b.textContent=pg[1];
+      b.addEventListener('click',()=>{
+        const tops=stops(), here=curIdx(tops);
+        locked=true;g=null;lastWheel=performance.now();
+        go(tops[idx],900+EXTRA*Math.abs(idx-here),idx!==here);
+        tryUnlock();b.blur();
+      });
+      toc.appendChild(b);return b;
+    });
+    nav.appendChild(toc);
+    let pend=false;
+    const mark=()=>{
+      if(pend)return;pend=true;requestAnimationFrame(()=>{
+        pend=false;const tops=stops(),c=scrollY+innerHeight/2;let k=0;
+        for(let n=0;n<PAGES.length;n++)if(tops[n]<=c)k=n;
+        btns.forEach((b,n)=>b.classList.toggle('on',n===k));
+      });
+    };
+    addEventListener('scroll',mark,{passive:true});mark();
+  }
+})();
 
 /* ----- LIFE: tabs + chart ----- */
 const TERM=25, X0=30, X1=310, Y0=14, Y1=140;
