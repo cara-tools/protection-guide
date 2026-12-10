@@ -547,6 +547,21 @@ footer p+p{margin-top:10px}
 }
 @media(max-width:819px) and (prefers-reduced-motion:no-preference){html{scroll-snap-type:y mandatory}}
 
+/* ----- phone: Prev / Next buttons replace the bottom bar and swipe-scrolling ----- */
+.pn{display:none}
+@media(max-width:819px){
+  .dock{display:none!important}
+  .pg{padding-bottom:calc(54*var(--u))}
+  .cta{padding-bottom:calc(54*var(--u))}
+  .pn{display:flex;position:fixed;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));z-index:45;align-items:center;justify-content:space-between;padding:0 14px;pointer-events:none}
+  .pn button{pointer-events:auto;height:42px;padding:0 20px;border-radius:99px;border:1px solid var(--line);background:var(--navbg);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);font:700 14px var(--disp);color:var(--ink);transition:opacity .25s,transform .15s}
+  .pn button.nx{background:var(--brand);color:#0a0e24;border-color:transparent}
+  .pn button:active{transform:scale(.95)}
+  .pn button[disabled]{opacity:.3;pointer-events:none}
+  .pn span{font:600 12px var(--disp);color:var(--dim);letter-spacing:.06em;padding:4px 10px;border-radius:99px;background:var(--navbg);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  .lock{touch-action:pan-x pinch-zoom}
+}
+
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01s!important}.reveal{opacity:1;transform:none}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -591,6 +606,12 @@ footer p+p{margin-top:10px}
 <nav class="dock" id="dock" aria-label="Quick jump">
   <a href="#life" data-s="life">Life Cover</a><a href="#ci" data-s="ci">Critical Illness Cover</a><a href="#ip" data-s="ip">Income Protection</a>
 </nav>
+
+<div class="pn" id="pn" aria-label="Page navigation">
+  <button type="button" id="pnPrev" aria-label="Previous page">‹ Prev</button>
+  <span id="pnPos" aria-live="polite"></span>
+  <button type="button" id="pnNext" class="nx" aria-label="Next page">Next ›</button>
+</div>
 
 <main id="top">
 
@@ -1058,10 +1079,43 @@ addEventListener('scroll',onScroll,{passive:true});onScroll();
     if(el&&el.closest&&el.closest('input,textarea,select,[contenteditable="true"]'))return;
     e.preventDefault();
     if(busy)return;
+    if(phone.matches){phoneGo(e.key==='ArrowRight'?1:-1);return}
     const dir=e.key==='ArrowRight'?1:-1, tops=stops(), i=curIdx(tops);
     const t=(dir<0&&tops[i]<scrollY-4)?tops[i]:tops[i+dir];
     if(t!==undefined)go(t,DUR);
   });
+  /* ----- phone: Prev / Next buttons (vertical swiping is switched off on pages that fit the screen) ----- */
+  const phone=matchMedia('(max-width:819px)');
+  const pnPrev=document.getElementById('pnPrev'), pnNext=document.getElementById('pnNext'), pnPos=document.getElementById('pnPos');
+  function phoneIdx(tops){
+    if(scrollY>=root.scrollHeight-innerHeight-2)return tops.length-1;
+    let i=0;for(let n=0;n<tops.length;n++)if(tops[n]<=scrollY+4)i=n;return i;
+  }
+  function phoneGo(dir){
+    const tops=stops(), i=phoneIdx(tops);
+    let t;
+    if(dir<0&&tops[i]<scrollY-4)t=tops[i];else t=tops[i+dir];
+    if(t!==undefined)scrollTo({top:Math.min(t,root.scrollHeight-innerHeight),behavior:reduce?'auto':'smooth'});
+  }
+  if(pnPrev&&pnNext){
+    pnPrev.addEventListener('click',()=>phoneGo(-1));
+    pnNext.addEventListener('click',()=>phoneGo(1));
+    let pend=false;
+    const upd=()=>{
+      if(pend)return;pend=true;requestAnimationFrame(()=>{
+        pend=false;if(!phone.matches)return;
+        const tops=stops(), i=phoneIdx(tops), last=tops.length-1;
+        pnPrev.disabled=i===0;pnNext.disabled=i===last;
+        pnPos.textContent=Math.min(i+1,last)+' / '+last;
+      });
+    };
+    addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();
+  }
+  // pages that fit the screen can't be swiped vertically; pages taller than the screen still scroll
+  const lockEls=[...document.querySelectorAll('main .hero, main .pg, main .cta, footer')];
+  const fit=()=>lockEls.forEach(el=>el.classList.toggle('lock',el.getBoundingClientRect().height<=innerHeight+2));
+  if(window.ResizeObserver){const ro=new ResizeObserver(fit);lockEls.forEach(el=>ro.observe(el))}
+  addEventListener('resize',fit);fit();
   /* ----- hover contents on the right-hand dots: click a page to glide straight to it ----- */
   const nav=document.getElementById('dots');
   const PAGES=[
